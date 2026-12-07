@@ -253,6 +253,19 @@ class RingkasanBeritaScreen extends StatelessWidget {
 
     if (resolvedUrl.isEmpty) return placeholder;
 
+    final isNetworkImage = resolvedUrl.startsWith('http://') ||
+        resolvedUrl.startsWith('https://');
+
+    if (!isNetworkImage) {
+      return Image.asset(
+        resolvedUrl,
+        height: 208,
+        width: double.infinity,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => placeholder,
+      );
+    }
+
     return Image.network(
       resolvedUrl,
       height: 208,

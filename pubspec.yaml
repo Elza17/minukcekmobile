@@ -42,9 +42,6 @@ dependencies:
   # Camera
   camera: ^0.10.5+5
 
-  # OCR
-  google_mlkit_text_recognition: ^0.11.0
-
   # API
   http: ^1.1.2
   image_picker: ^1.2.1
@@ -84,6 +81,7 @@ flutter:
     - assets/images/products/
     - assets/icons/
     - assets/images/
+    - assets/images/berita/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

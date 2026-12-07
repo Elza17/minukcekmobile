@@ -76,7 +76,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool get _isSearching => _searchQuery.trim().isNotEmpty;
 
   bool _matchesSearchQuery(Map<String, dynamic> data, String query) {
-    final name = (data['display_name'] ?? '').toString().toLowerCase();
+    final name = '${data['display_name'] ?? ''} ${data['name'] ?? ''}'
+        .toLowerCase();
     final nameTokens = name
         .split(RegExp(r'[^a-z0-9]+'))
         .where((token) => token.isNotEmpty)
@@ -209,12 +210,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             .where((data) => _matchesSearchQuery(data, query))
                             .toList()
                           ..sort(
-                            (a, b) => (a['display_name'] ?? '')
-                                .toString()
+                            (a, b) => SupabaseService.beverageName(a)
                                 .toLowerCase()
                                 .compareTo(
-                                  (b['display_name'] ?? '')
-                                      .toString()
+                                  SupabaseService.beverageName(b)
                                       .toLowerCase(),
                                 ),
                           );
@@ -246,32 +245,37 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       }
 
-                      bool inIndexRange(Map<String, dynamic> data, int min, int max) {
+                      // Kategorisasi berdasarkan data minuman itu sendiri, bukan
+                      // rentang index sempit. Dengan begitu seluruh minuman di
+                      // Supabase (termasuk yang ber-index 999) tetap tampil.
+                      bool isPopular(Map<String, dynamic> data) {
+                        if (data['is_popular'] == true) return true;
                         final index = data['index'];
-                        if (index is! int) return false;
-                        return index >= min && index <= max;
+                        return index is int && index >= 1 && index <= 6;
                       }
 
-                      // In-memory categorization based on explicit index ranges
-                      final popular = docs
-                          .where((data) => inIndexRange(data, 1, 6))
+                      String gradeOf(Map<String, dynamic> data) =>
+                          (data['health_grade'] ?? '')
+                              .toString()
+                              .trim()
+                              .toLowerCase();
+
+                      final popular = docs.where(isPopular).toList();
+                      final popularIds =
+                          popular.map((data) => data['id']).toSet();
+
+                      List<Map<String, dynamic>> byGrade(String grade) => docs
+                          .where(
+                            (data) =>
+                                gradeOf(data) == grade &&
+                                !popularIds.contains(data['id']),
+                          )
                           .toList();
 
-                      final waspada = docs
-                          .where((data) => inIndexRange(data, 7, 12))
-                          .toList();
-
-                      final hatiHati = docs
-                          .where((data) => inIndexRange(data, 13, 18))
-                          .toList();
-
-                      final aman = docs
-                          .where((data) => inIndexRange(data, 19, 24))
-                          .toList();
-
-                      final sangatAman = docs
-                          .where((data) => inIndexRange(data, 25, 30))
-                          .toList();
+                      final waspada = byGrade('waspada');
+                      final hatiHati = byGrade('hati-hati');
+                      final aman = byGrade('aman');
+                      final sangatAman = byGrade('sangat aman');
 
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,18 +366,16 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: _hPad),
-          physics: const BouncingScrollPhysics(),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (int index = 0; index < docs.length; index++) ...[
-                if (index > 0) const SizedBox(width: 10),
+        SizedBox(
+          height: 196,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: _hPad),
+            physics: const BouncingScrollPhysics(),
+            itemCount: docs.length,
+            separatorBuilder: (context, index) => const SizedBox(width: 10),
+            itemBuilder: (context, index) =>
                 _buildProductCard(context, docs[index]),
-              ],
-            ],
           ),
         ),
       ],
@@ -383,13 +385,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildProductCard(BuildContext context, Map<String, dynamic> data) {
     return ProductCard(
       imageUrl: data['image_url'] ?? '',
-      productName: data['display_name'] ?? '',
+      productName: SupabaseService.beverageName(data),
       volume: data['volume'] ?? '',
       onTap: () {
         Navigator.of(context, rootNavigator: true).push(
           MaterialPageRoute(
             builder: (context) => ProductInfoScreen(
-              name: data['display_name'] ?? '',
+              name: SupabaseService.beverageName(data),
               volume: data['volume'] ?? '',
               imageUrl: data['image_url'] ?? '',
               ingredients: data['ingredients'] ?? '',
@@ -407,7 +409,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Map<String, dynamic> data,
   ) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
-    final name = (data['display_name'] ?? '').toString();
+    final name = SupabaseService.beverageName(data);
     final volume = (data['volume'] ?? '').toString();
     final imageUrl = (data['image_url'] ?? '').toString();
 
@@ -830,7 +832,8 @@ class _NewsBannerCarouselState extends State<NewsBannerCarousel> {
               itemCount: docs.length,
               itemBuilder: (context, index) {
                 final data = docs[index];
-                final imageUrl = SupabaseService.beritaImageUrl(index);
+                final imageUrl =
+                    SupabaseService.beritaImageUrl(index, data: data);
                 final labelBerita = data['label_berita'] as String? ?? '';
                 final judulBerita = data['judul_berita'] as String? ?? '';
 
@@ -942,6 +945,19 @@ class _NewsBannerCarouselState extends State<NewsBannerCarousel> {
     );
 
     if (imageUrl.isEmpty) return placeholder;
+
+    final isNetworkImage =
+        imageUrl.startsWith('http://') || imageUrl.startsWith('https://');
+
+    if (!isNetworkImage) {
+      return Image.asset(
+        imageUrl,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (context, error, stackTrace) => placeholder,
+      );
+    }
 
     return Image.network(
       imageUrl,

@@ -18,8 +18,11 @@ class BeverageModel {
   });
 
   factory BeverageModel.fromMap(Map<String, dynamic> map) {
+    final displayName = (map['display_name'] as String? ?? '').trim();
+    final rawName = (map['name'] as String? ?? '').trim();
+
     return BeverageModel(
-      name: map['name'] as String? ?? '',
+      name: displayName.isNotEmpty ? displayName : rawName,
       imageUrl: map['image_url'] as String? ?? '',
       volume: map['volume'] as String? ?? '', // [BARU]
       ingredients: map['ingredients'] as String? ?? '',

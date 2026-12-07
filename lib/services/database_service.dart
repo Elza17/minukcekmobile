@@ -23,6 +23,21 @@ class SupabaseService {
   static const String beritaBucket = 'berita';
 
   // =========================================================================
+  // 0. SHARED HELPERS
+  // =========================================================================
+
+  /// Nama minuman yang dipakai secara konsisten di seluruh aplikasi.
+  ///
+  /// Prioritaskan kolom `display_name` (nama pendek untuk kartu), lalu jatuh
+  /// ke kolom `name` (nama lengkap). Dengan begitu minuman tetap tampil di
+  /// beranda walaupun hanya salah satu kolom yang terisi di Supabase.
+  static String beverageName(Map<String, dynamic> data) {
+    final display = (data['display_name'] ?? '').toString().trim();
+    if (display.isNotEmpty) return display;
+    return (data['name'] ?? '').toString().trim();
+  }
+
+  // =========================================================================
   // 1. REALTIME STREAMS
   // =========================================================================
 
@@ -58,9 +73,39 @@ class SupabaseService {
     return query;
   }
 
-  /// Public URL foto berita dari Supabase Storage bucket [beritaBucket].
-  /// File di bucket dinamai berita_1.png, berita_2.png, dst.
-  static String beritaImageUrl(int index) {
+  /// Aset banner bawaan yang dibundel bersama aplikasi, dipetakan dari nama
+  /// file di Supabase Storage. Dipakai agar tiap berita selalu menampilkan
+  /// foto yang berbeda, termasuk ketika file di Storage masih terduplikasi.
+  static const Map<String, String> _beritaAssetByFileName = {
+    'berita_1.png': 'assets/images/berita/berita_1.png',
+    'berita_2.png': 'assets/images/berita/berita_2.png',
+    'berita_3.png': 'assets/images/berita/berita_3.png',
+  };
+
+  static const List<String> _beritaAssetByIndex = [
+    'assets/images/berita/berita_1.png',
+    'assets/images/berita/berita_2.png',
+    'assets/images/berita/berita_3.png',
+  ];
+
+  /// Resolusi gambar banner berita.
+  ///
+  /// Prioritas:
+  /// 1. Aset lokal yang cocok dengan nama file bawaan (`berita_1/2/3.png`)
+  ///    agar ketiga banner selalu berbeda dan tidak ikut terduplikasi.
+  /// 2. `image_url` kustom dari database (URL lain di luar file bawaan).
+  /// 3. Aset lokal berdasarkan urutan tampil.
+  /// 4. URL publik Supabase Storage.
+  static String beritaImageUrl(int index, {Map<String, dynamic>? data}) {
+    final remote = (data?['image_url'] ?? '').toString().trim();
+    final fileName = remote.split('/').last;
+
+    final mappedAsset = _beritaAssetByFileName[fileName];
+    if (mappedAsset != null) return mappedAsset;
+    if (remote.isNotEmpty) return remote;
+    if (index >= 0 && index < _beritaAssetByIndex.length) {
+      return _beritaAssetByIndex[index];
+    }
     if (!_isReady) return '';
     return _client.storage
         .from(beritaBucket)
@@ -74,14 +119,21 @@ class SupabaseService {
   static Future<BeverageModel?> getBeverageByName(String queryName) async {
     if (!_isReady) return null;
     try {
-      final row = await _client
+      final byDisplayName = await _client
+          .from(beveragesTable)
+          .select()
+          .eq('display_name', queryName)
+          .maybeSingle();
+      if (byDisplayName != null) return BeverageModel.fromMap(byDisplayName);
+
+      final byName = await _client
           .from(beveragesTable)
           .select()
           .eq('name', queryName)
           .maybeSingle();
 
-      if (row == null) return null;
-      return BeverageModel.fromMap(row);
+      if (byName == null) return null;
+      return BeverageModel.fromMap(byName);
     } catch (e) {
       debugPrint('ERROR SUPABASE: $e');
       return null;

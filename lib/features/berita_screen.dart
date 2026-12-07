@@ -68,7 +68,10 @@ class BeritaScreen extends StatelessWidget {
                     separatorBuilder: (context, index) => const SizedBox(height: 16),
                     itemBuilder: (context, index) {
                       final data = docs[index];
-                      final imageUrl = SupabaseService.beritaImageUrl(index);
+                      final imageUrl = SupabaseService.beritaImageUrl(
+                        index,
+                        data: data,
+                      );
 
                       return GestureDetector(
                         onTap: () {
@@ -175,6 +178,17 @@ class BeritaScreen extends StatelessWidget {
     const placeholder = ColoredBox(color: placeholderColor);
 
     if (imageUrl.isEmpty) return placeholder;
+
+    final isNetworkImage =
+        imageUrl.startsWith('http://') || imageUrl.startsWith('https://');
+
+    if (!isNetworkImage) {
+      return Image.asset(
+        imageUrl,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => placeholder,
+      );
+    }
 
     return Image.network(
       imageUrl,
